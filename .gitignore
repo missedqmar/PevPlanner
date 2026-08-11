@@ -1,0 +1,51 @@
+# Gradle and Android build output
+.gradle/
+build/
+**/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Kotlin compiler/session cache
+.kotlin/
+
+# Android Studio / IntelliJ user-local files
+*.iml
+.idea/
+.idea/caches/
+.idea/libraries/
+.idea/modules.xml
+.idea/workspace.xml
+.idea/navEditor.xml
+.idea/assetWizardSettings.xml
+.idea/deploymentTargetDropDown.xml
+.idea/shelf/
+
+# Local machine configuration and secrets
+local.properties
+key.properties
+keystore.properties
+secrets.properties
+.env
+.env.*
+
+# Signing keys and packaged build artifacts
+*.jks
+*.keystore
+*.apk
+*.ap_
+*.aab
+output.json
+
+# Native / profiler / crash byproducts
+*.hprof
+hs_err_pid*
+replay_pid*
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini

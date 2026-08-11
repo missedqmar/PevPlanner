@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="app_background">#F5F7F3</color>
+    <color name="surface">#FFFFFFFF</color>
+    <color name="surface_warm">#FAFBF7</color>
+    <color name="surface_subtle">#EEF2EA</color>
+    <color name="outline">#D8DED3</color>
+    <color name="outline_strong">#B6C0B4</color>
+
+    <color name="text_primary">#1E2422</color>
+    <color name="text_secondary">#5E6B66</color>
+    <color name="text_tertiary">#7B8580</color>
+    <color name="hint_text">#7A8580</color>
+
+    <color name="primary">#176B5B</color>
+    <color name="primary_pressed">#0E5145</color>
+    <color name="on_primary">#FFFFFFFF</color>
+    <color name="primary_soft">#DCEDE7</color>
+    <color name="on_primary_soft">#0D3F36</color>
+
+    <color name="route_primary">#1E6DEB</color>
+    <color name="route_alt">#84909B</color>
+    <color name="route_recording">#C84532</color>
+    <color name="charging">#178A9E</color>
+    <color name="success">#237A4E</color>
+    <color name="warning">#C56E12</color>
+    <color name="danger">#B3261E</color>
+
+    <color name="button_disabled">#D9E0D7</color>
+    <color name="on_button_disabled">#88918C</color>
+    <color name="bottom_nav_bg">#FFFFFFFF</color>
+    <color name="bottom_nav_active">#176B5B</color>
+    <color name="bottom_nav_inactive">#6F7974</color>
+    <color name="ripple_soft">#26176B5B</color>
+</resources>
