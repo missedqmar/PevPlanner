@@ -87,11 +87,17 @@ class TripManager(
             )
         }
 
+        if (routedDistanceMeters <= 0.0) {
+            info.append("\nStraight-line estimate. The actual route may be longer.")
+        }
+
         if (routeCount > 1) {
             info.append(String.format(Locale.US, "\nRoute %d of %d selected.", selectedRouteIndex + 1, routeCount))
         }
 
-        if (!pevManager.hasValidSettings()) {
+        val battery = pevManager.battery
+        val energy = battery.estimate(distanceMiles)
+        if (energy == null) {
             info.append("\nSet vehicle details to calculate battery fit.")
             lastDistanceMeters = distanceMeters
             lastDistanceKm = distanceKm
@@ -119,33 +125,25 @@ class TripManager(
             }
         }
 
-        val batteryWh = pevManager.batteryWh
-        val whPerMile = pevManager.whPerMile
-        val chargePercent = pevManager.chargePercent
-        val availableWh = batteryWh * (chargePercent / 100.0)
-        val neededWh = distanceMiles * whPerMile
-        val estMaxMiles = availableWh / whPerMile
-        val enough = availableWh >= neededWh
-
         info.append(
             String.format(
                 Locale.US,
                 "\nBattery: %.0f%% of %.0f Wh, max %.1f mi.",
-                chargePercent,
-                batteryWh,
-                estMaxMiles
+                battery.chargePercent,
+                battery.capacityWh,
+                energy.maxMiles
             )
         )
-        info.append(if (enough) "\nResult: likely in range." else "\nResult: charging stop likely needed.")
+        info.append(if (energy.hasEnough) "\nResult: likely in range." else "\nResult: charging stop likely needed.")
 
         lastEstimateValid = true
         lastDistanceMeters = distanceMeters
         lastDistanceKm = distanceKm
         lastDistanceMiles = distanceMiles
-        lastAvailableWh = availableWh
-        lastNeededWh = neededWh
-        lastMaxMiles = estMaxMiles
-        lastHasEnough = enough
+        lastAvailableWh = energy.availableWh
+        lastNeededWh = energy.neededWh
+        lastMaxMiles = energy.maxMiles
+        lastHasEnough = energy.hasEnough
         lastInfoText = info.toString()
 
         saveLastTripToPrefs()
