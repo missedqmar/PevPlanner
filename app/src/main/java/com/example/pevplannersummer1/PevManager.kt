@@ -1,6 +1,7 @@
 package com.example.pevplannersummer1
 
 import android.content.Context
+import android.content.DialogInterface
 import android.content.SharedPreferences
 import android.view.LayoutInflater
 import android.widget.AdapterView
@@ -26,17 +27,15 @@ class PevManager(
     private val prefs: SharedPreferences =
         activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    var batteryWh: Double = prefs.getDouble(KEY_BATTERY_WH)
-        private set
-    var whPerMile: Double = prefs.getDouble(KEY_WH_PER_MILE)
-        private set
-    var chargePercent: Double = prefs.getDouble(KEY_CHARGE_PERCENT)
+    var battery = BatterySettings(
+        prefs.getDouble(KEY_BATTERY_WH),
+        prefs.getDouble(KEY_WH_PER_MILE),
+        prefs.getDouble(KEY_CHARGE_PERCENT)
+    )
         private set
     var travelMode: String = prefs.getString(KEY_TRAVEL_MODE, MODE_BICYCLING) ?: MODE_BICYCLING
         private set
     private var activeProfileIndex: Int = prefs.getInt(KEY_ACTIVE_PROFILE_INDEX, 0).coerceIn(0, MAX_PEV_PROFILES - 1)
-
-    fun hasValidSettings(): Boolean = batteryWh > 0.0 && whPerMile > 0.0 && chargePercent > 0.0
 
     fun getModeLabel(): String = if (travelMode == MODE_WALKING) "Walking" else "Bicycling"
 
@@ -53,6 +52,7 @@ class PevManager(
         plannedMiles: Double,
         actualMiles: Double
     ) {
+        val whPerMile = battery.whPerMile
         if (!hasPlannedEstimate || plannedMiles <= 0.0 || actualMiles <= 0.0 || whPerMile <= 0.0) return
 
         val ratio = plannedMiles / actualMiles
@@ -60,6 +60,7 @@ class PevManager(
         if (diffPercent < 5.0) return
 
         val suggestedWhPerMile = whPerMile * ratio
+        if (!suggestedWhPerMile.isFinite() || suggestedWhPerMile <= 0) return
         val message = String.format(
             Locale.US,
             "Recorded ride: %.2f mi\nPlanned: %.2f mi\nCurrent model: %.1f Wh/mi\nSuggested model: %.1f Wh/mi",
@@ -73,15 +74,15 @@ class PevManager(
             .setTitle("Update Wh/mi estimate?")
             .setMessage(message)
             .setPositiveButton("Apply") { _, _ ->
-                whPerMile = suggestedWhPerMile
+                battery = battery.copy(whPerMile = suggestedWhPerMile)
                 prefs.edit()
-                    .putDouble(KEY_WH_PER_MILE, whPerMile)
-                    .putDouble(KEY_PROFILE_WHPM_PREFIX + activeProfileIndex, whPerMile)
+                    .putDouble(KEY_WH_PER_MILE, suggestedWhPerMile)
+                    .putDouble(KEY_PROFILE_WHPM_PREFIX + activeProfileIndex, suggestedWhPerMile)
                     .apply()
                 listener.onPevSettingsUpdated()
                 Toast.makeText(
                     activity,
-                    "Wh/mi updated to ${String.format(Locale.US, "%.1f", whPerMile)}",
+                    "Wh/mi updated to ${String.format(Locale.US, "%.1f", suggestedWhPerMile)}",
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -101,9 +102,7 @@ class PevManager(
         val spinnerProfiles = dialogView.findViewById<Spinner>(R.id.spinnerProfiles)
         val editProfileName = dialogView.findViewById<EditText>(R.id.editProfileName)
 
-        if (batteryWh > 0.0) editBatteryWh.setText(String.format(Locale.US, "%.1f", batteryWh))
-        if (whPerMile > 0.0) editWhPerMile.setText(String.format(Locale.US, "%.1f", whPerMile))
-        if (chargePercent > 0.0) editChargePercent.setText(String.format(Locale.US, "%.1f", chargePercent))
+        if (prefs.contains(KEY_CHARGE_PERCENT)) editChargePercent.setText(battery.chargePercent.toString())
         if (travelMode == MODE_WALKING) radioModeWalk.isChecked = true else radioModeBike.isChecked = true
 
         val labels = (0 until MAX_PEV_PROFILES).map { index ->
@@ -115,59 +114,73 @@ class PevManager(
             it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         }
         spinnerProfiles.setSelection(activeProfileIndex)
-        editProfileName.setText(getActiveProfileName())
 
+        fun showProfile(index: Int) {
+            val capacity = prefs.getDouble(KEY_PROFILE_BATTERY_PREFIX + index)
+            val efficiency = prefs.getDouble(KEY_PROFILE_WHPM_PREFIX + index)
+            editProfileName.setText(labels[index])
+            editBatteryWh.setText(capacity.takeIf { it > 0 }?.toString().orEmpty())
+            editWhPerMile.setText(efficiency.takeIf { it > 0 }?.toString().orEmpty())
+            editBatteryWh.error = null
+            editWhPerMile.error = null
+        }
+
+        showProfile(activeProfileIndex)
         spinnerProfiles.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
-                activeProfileIndex = position
-
-                val name = prefs.getString(KEY_PROFILE_NAME_PREFIX + position, null)?.takeIf { it.isNotBlank() }
-                    ?: "Profile ${position + 1}"
-                editProfileName.setText(name)
-
-                val profileBattery = prefs.getDouble(KEY_PROFILE_BATTERY_PREFIX + position)
-                val profileWhpm = prefs.getDouble(KEY_PROFILE_WHPM_PREFIX + position)
-                if (profileBattery > 0.0) editBatteryWh.setText(String.format(Locale.US, "%.1f", profileBattery))
-                if (profileWhpm > 0.0) editWhPerMile.setText(String.format(Locale.US, "%.1f", profileWhpm))
+                showProfile(position)
             }
 
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
 
-        MaterialAlertDialogBuilder(activity)
+        val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle("Vehicle settings")
             .setView(dialogView)
-            .setPositiveButton("Save") { _, _ ->
-                batteryWh = editBatteryWh.text?.toString().parseOrZero()
-                whPerMile = editWhPerMile.text?.toString().parseOrZero()
-                chargePercent = editChargePercent.text?.toString().parseOrZero().coerceIn(0.0, 100.0)
-                travelMode = if (radioModeGroup.checkedRadioButtonId == R.id.radioModeWalk) {
-                    MODE_WALKING
-                } else {
-                    MODE_BICYCLING
-                }
-
-                val profileName = editProfileName.text?.toString()?.trim().orEmpty()
-                    .ifEmpty { "Profile ${activeProfileIndex + 1}" }
-
-                prefs.edit()
-                    .putDouble(KEY_BATTERY_WH, batteryWh)
-                    .putDouble(KEY_WH_PER_MILE, whPerMile)
-                    .putDouble(KEY_CHARGE_PERCENT, chargePercent)
-                    .putString(KEY_TRAVEL_MODE, travelMode)
-                    .putString(KEY_PROFILE_NAME_PREFIX + activeProfileIndex, profileName)
-                    .putDouble(KEY_PROFILE_BATTERY_PREFIX + activeProfileIndex, batteryWh)
-                    .putDouble(KEY_PROFILE_WHPM_PREFIX + activeProfileIndex, whPerMile)
-                    .putInt(KEY_ACTIVE_PROFILE_INDEX, activeProfileIndex)
-                    .apply()
-
-                listener.onPevSettingsUpdated()
-            }
+            .setPositiveButton("Save", null)
             .setNegativeButton("Cancel", null)
             .show()
+
+        // Keep the dialog open on invalid input. A canceled edit must never switch profiles.
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val settings = BatterySettings(
+                editBatteryWh.readNumber(),
+                editWhPerMile.readNumber(),
+                editChargePercent.readNumber()
+            )
+            editBatteryWh.error = if (settings.validCapacity) null else "Enter a capacity above 0 Wh"
+            editWhPerMile.error = if (settings.validEfficiency) null else "Enter an efficiency above 0 Wh/mi"
+            editChargePercent.error = if (settings.validCharge) null else "Enter a charge from 0 to 100"
+            if (!settings.isValid) return@setOnClickListener
+
+            activeProfileIndex = spinnerProfiles.selectedItemPosition
+            battery = settings
+            travelMode = if (radioModeGroup.checkedRadioButtonId == R.id.radioModeWalk) {
+                MODE_WALKING
+            } else {
+                MODE_BICYCLING
+            }
+
+            val profileName = editProfileName.text?.toString()?.trim().orEmpty()
+                .ifEmpty { "Profile ${activeProfileIndex + 1}" }
+
+            prefs.edit()
+                .putDouble(KEY_BATTERY_WH, battery.capacityWh)
+                .putDouble(KEY_WH_PER_MILE, battery.whPerMile)
+                .putDouble(KEY_CHARGE_PERCENT, battery.chargePercent)
+                .putString(KEY_TRAVEL_MODE, travelMode)
+                .putString(KEY_PROFILE_NAME_PREFIX + activeProfileIndex, profileName)
+                .putDouble(KEY_PROFILE_BATTERY_PREFIX + activeProfileIndex, battery.capacityWh)
+                .putDouble(KEY_PROFILE_WHPM_PREFIX + activeProfileIndex, battery.whPerMile)
+                .putInt(KEY_ACTIVE_PROFILE_INDEX, activeProfileIndex)
+                .apply()
+
+            dialog.dismiss()
+            listener.onPevSettingsUpdated()
+        }
     }
 
-    private fun String?.parseOrZero(): Double = this?.trim()?.toDoubleOrNull() ?: 0.0
+    private fun EditText.readNumber(): Double = text.toString().trim().toDoubleOrNull() ?: Double.NaN
 
     private fun SharedPreferences.getDouble(key: String): Double = Double.fromBits(getLong(key, 0L))
 

@@ -115,6 +115,7 @@ class MainActivity : AppCompatActivity(), OnMapReadyCallback {
     }
 
     override fun onDestroy() {
+        fusedLocationClient.removeLocationUpdates(locationCallback)
         routeManager?.shutdown()
         super.onDestroy()
     }
@@ -305,14 +306,10 @@ class MainActivity : AppCompatActivity(), OnMapReadyCallback {
                 }
                 R.id.nav_record -> {
                     toggleRecording()
-                    true
+                    false // setRecordNavLabel selects Record or Plan based on the actual state
                 }
                 else -> false
             }
-        }
-
-        bottomNav.setOnItemReselectedListener { item ->
-            if (item.itemId == R.id.nav_plan) showTripSummaryDialog()
         }
 
         btnNextRoute.setOnClickListener { routeManager?.cycleSelectedRoute() }
